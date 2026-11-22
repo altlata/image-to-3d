@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Model weights & generated assets (never commit)
+weights/
+checkpoints/
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+*.bin
+data/
+storage/
+outputs/*
+!outputs/README.md
+benchmarks/datasets/images/
+*.glb
+*.obj
+*.ply
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,4 @@
+# Production-style Compose (Week 9): immutable image tags, restart policies,
+# health checks, persistent volumes, Postgres/Redis NOT exposed publicly.
+# TODO(week 9)
+services: {}

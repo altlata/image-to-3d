@@ -1,0 +1,21 @@
+[project]
+name = "image3d-backend"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic>=2",
+    "pydantic-settings",
+    "sqlalchemy>=2",
+    "alembic",
+    "psycopg[binary]",
+    "redis",
+    "rq",
+    "python-multipart",
+    "pillow",
+]
+# TODO(week 1): pin exact versions / generate lockfile
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx", "ruff"]

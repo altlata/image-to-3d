@@ -1,0 +1,1 @@
+run_id,job_id,timestamp_utc,gpu_name,vram_gb,cuda_version,model_commit,dtype,preset,input_w,input_h,preprocess,load_ms,preprocessing_ms,inference_ms,export_ms,end_to_end_ms,peak_memory_allocated_mb,peak_memory_reserved_mb,output_bytes,output_vertices,output_faces,success,error_code

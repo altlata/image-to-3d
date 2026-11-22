@@ -1,0 +1,16 @@
+[project]
+name = "image3d-gpu-worker"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "torch",
+    "numpy",
+    "pillow",
+    "opencv-python-headless",
+    "trimesh",
+    "redis",
+    "rq",
+    "sqlalchemy>=2",
+    "psycopg[binary]",
+]
+# TODO(week 2): pin torch/CUDA build + model repo commit + weight checksum

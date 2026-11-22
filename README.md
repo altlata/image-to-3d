@@ -1,0 +1,75 @@
+# Image-to-3D — GPU-Accelerated Image-to-3D Generation Platform
+
+> Upload a single-object photo → queued GPU job → textured 3D model → interactive browser viewer → validated GLB download.
+
+**Status:** 🚧 Week 0 — repository scaffold only. Nothing is implemented yet.
+
+📄 Project plan: [English (PDF)](docs/Image_to_3D_10_Week_Plan.en.pdf) · [中文](docs/project-plan.zh-CN.md)
+
+## Architecture
+
+```
+Browser (React + R3F) ──► FastAPI ──► PostgreSQL (job metadata)
+                            │    └──► input file store
+                            ▼
+                       Redis / RQ ──► GPU worker (PyTorch + CUDA) ──► output file store
+                                                                          │
+Browser viewer ◄── FastAPI validated GLB download ◄───────────────────────┘
+```
+
+See [docs/architecture/architecture.md](docs/architecture/architecture.md).
+
+| Layer | Stack |
+|---|---|
+| UI | React, TypeScript, Vite |
+| 3D viewer | Three.js, React Three Fiber, drei |
+| API | Python, FastAPI, Pydantic |
+| Inference | PyTorch + CUDA (baseline: TripoSR; preferred: Stable Fast 3D) |
+| CV preprocessing | Pillow, OpenCV, background segmentation |
+| Async jobs | Redis + RQ |
+| Metadata | PostgreSQL, SQLAlchemy, Alembic |
+| Ops | Docker Compose, NVIDIA Container Toolkit, Nginx |
+
+## Repository layout
+
+```
+frontend/        React + TS + Vite client (upload, job status, 3D viewer)
+backend/         FastAPI service (jobs API, DB models, services, migrations)
+gpu_worker/      RQ worker: preprocessing, model adapter, metrics, GLB export
+tests/           unit / integration / e2e / fixtures
+benchmarks/      evaluation datasets (manifests only), scripts, results
+deployment/      Dockerfiles, Compose, Nginx
+docs/            architecture, API, runbook, weekly retrospectives, reports
+```
+
+## Quick start (planned)
+
+```bash
+cp .env.example .env
+docker compose up --build        # api, worker, frontend, postgres, redis
+```
+
+## Roadmap
+
+| Week | Milestone | Status |
+|---|---|---|
+| 1 | Environment, architecture, feasibility | ⬜ |
+| 2 | First successful GPU reconstruction | ⬜ |
+| 3 | CV preprocessing pipeline | ⬜ |
+| 4 | REST API, persistence, async job queue | ⬜ |
+| 5 | GPU profiling and optimization | ⬜ |
+| 6 | Frontend upload and end-to-end workflow | ⬜ |
+| 7 | Interactive 3D viewer and UX | ⬜ |
+| 8 | Quality evaluation, integration tests, reliability | ⬜ |
+| 9 | GPU deployment and operations | ⬜ |
+| 10 | Final QA, evidence, docs, demo (`v1.0.0`) | ⬜ |
+
+## Scope & limitations
+
+Single image, single object. Not CAD-accurate; hidden surfaces are estimated by the model, not measured.
+Transparent, reflective, very thin, occluded or multi-object inputs are out of scope.
+
+## Licensing
+
+Project code: MIT (see [LICENSE](LICENSE)). Third-party model weights keep their own licenses — see
+[docs/third_party.md](docs/third_party.md). Model weights and generated assets are never committed to Git.

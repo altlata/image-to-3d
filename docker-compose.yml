@@ -1,0 +1,50 @@
+# Local development stack. Production config lives in deployment/docker-compose.yml (Week 9).
+services:
+  postgres:
+    image: postgres:16
+    env_file: .env
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: deployment/docker/api.Dockerfile }
+    env_file: .env
+    ports: ["8000:8000"]
+    volumes: [storage:/data/storage]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: deployment/docker/worker.Dockerfile }
+    env_file: .env
+    volumes: [storage:/data/storage, ./weights:/weights:ro]
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  frontend:
+    build: { context: ., dockerfile: deployment/docker/frontend.Dockerfile }
+    ports: ["5173:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  storage:
