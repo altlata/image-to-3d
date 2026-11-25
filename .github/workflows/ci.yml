@@ -11,16 +11,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - run: pip install ruff pytest
-      - run: ruff check backend gpu_worker tests
-      # TODO(week 4): install backend deps and run `pytest -m "not gpu"`
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock.txt
+      - name: Install backend (pinned)
+        run: pip install -r backend/requirements.lock.txt
+      - name: Lint
+        run: ruff check backend gpu_worker tests
+      - name: Test (no GPU)
+        run: pytest -m "not gpu"
 
   frontend:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: frontend } }
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "20" }
-      # TODO(week 1): npm ci && npm run build && npm run typecheck
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

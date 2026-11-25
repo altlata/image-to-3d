@@ -1,21 +1,23 @@
 [project]
 name = "image3d-backend"
-version = "0.0.0"
+version = "0.1.0"
 requires-python = ">=3.11"
+# Week 1: only what /health and config need. DB/queue deps (sqlalchemy, alembic,
+# psycopg, redis, rq, pillow) are added in week 4 when they are actually used.
 dependencies = [
-    "fastapi",
-    "uvicorn[standard]",
-    "pydantic>=2",
-    "pydantic-settings",
-    "sqlalchemy>=2",
-    "alembic",
-    "psycopg[binary]",
-    "redis",
-    "rq",
-    "python-multipart",
-    "pillow",
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "python-multipart==0.0.34",
 ]
-# TODO(week 1): pin exact versions / generate lockfile
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "ruff"]
+dev = ["pytest==9.2.0", "httpx==0.28.1", "ruff==0.17.6"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]

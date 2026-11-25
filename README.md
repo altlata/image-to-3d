@@ -2,7 +2,7 @@
 
 > Upload a single-object photo → queued GPU job → textured 3D model → interactive browser viewer → validated GLB download.
 
-**Status:** 🚧 Week 0 — repository scaffold only. Nothing is implemented yet.
+**Status:** 🚧 Week 1 — API `/health`, frontend skeleton, GPU check script, architecture & model selection. No 3D generation yet.
 
 📄 Project plan: [English (PDF)](docs/Image_to_3D_10_Week_Plan.en.pdf) · [中文](docs/project-plan.zh-CN.md)
 
@@ -17,7 +17,7 @@ Browser (React + R3F) ──► FastAPI ──► PostgreSQL (job metadata)
 Browser viewer ◄── FastAPI validated GLB download ◄───────────────────────┘
 ```
 
-See [docs/architecture/architecture.md](docs/architecture/architecture.md).
+See [architecture](docs/architecture/architecture.md) · [model selection](docs/architecture/model_selection.md) · [compatibility sheet](docs/architecture/compatibility.md).
 
 | Layer | Stack |
 |---|---|
@@ -42,18 +42,31 @@ deployment/      Dockerfiles, Compose, Nginx
 docs/            architecture, API, runbook, weekly retrospectives, reports
 ```
 
-## Quick start (planned)
+## Quick start (local dev)
+
+Requires Python ≥ 3.11 and Node ≥ 20.
 
 ```bash
-cp .env.example .env
-docker compose up --build        # api, worker, frontend, postgres, redis
+make setup          # .venv with pinned backend deps + frontend npm ci
+make api            # http://localhost:8000/health
+make web            # http://localhost:5173 (shows "API online")
+make test           # pytest (no GPU) + vitest
 ```
+
+GPU check (needs a CUDA host or a Modal account):
+
+```bash
+make gpu-check          # local GPU
+make gpu-check-modal    # Modal cloud GPU
+```
+
+Full Docker stack (`docker compose up`) arrives in week 9.
 
 ## Roadmap
 
 | Week | Milestone | Status |
 |---|---|---|
-| 1 | Environment, architecture, feasibility | ⬜ |
+| 1 | Environment, architecture, feasibility | 🟡 code done, GPU verification pending |
 | 2 | First successful GPU reconstruction | ⬜ |
 | 3 | CV preprocessing pipeline | ⬜ |
 | 4 | REST API, persistence, async job queue | ⬜ |
