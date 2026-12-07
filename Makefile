@@ -24,7 +24,7 @@ test:
 	cd frontend && npm test
 
 lint:
-	.venv/bin/ruff check backend gpu_worker tests
+	.venv/bin/ruff check backend gpu_worker tests benchmarks
 
 gpu-check:
 	python -m gpu_worker.metrics.gpu_check

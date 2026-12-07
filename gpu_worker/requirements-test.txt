@@ -1,0 +1,6 @@
+# Minimal CPU-only deps for gpu_worker unit tests in CI (fake adapter, export, mcubes shim).
+# Versions match requirements-gpu.*.lock.txt so CI tests the same trimesh/numpy behaviour.
+numpy==1.26.4
+trimesh==4.0.5
+scikit-image==0.24.0
+Pillow==10.1.0

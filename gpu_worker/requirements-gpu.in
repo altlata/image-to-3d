@@ -1,0 +1,15 @@
+# GPU worker dependencies EXCEPT torch (install torch from the CUDA index first; see docs/runbook/gpu_setup.md).
+# Versions follow TripoSR @ 107cefd requirements.txt where it pins them.
+omegaconf==2.3.0
+Pillow==10.1.0
+einops==0.7.0
+transformers==4.35.0
+trimesh==4.0.5
+huggingface-hub<0.26
+rembg==2.0.59
+onnxruntime==1.19.2
+numpy==1.26.4
+# Pure-Python marching cubes fallback, so torchmcubes (C++/CUDA build) is optional on Windows
+scikit-image==0.24.0
+# imported at module level by tsr/utils.py
+imageio==2.36.1

@@ -42,3 +42,7 @@ benchmarks/datasets/images/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# GPU worker env and third-party model source
+.venv-gpu/
+third_party/

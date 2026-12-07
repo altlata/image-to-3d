@@ -18,8 +18,10 @@ Do not fill a value that wasn't measured.
 | Node | 22 | — |
 | Backend `/health` | ✅ 200 | — |
 | Frontend → API (CORS) | ✅ | — |
-| Model + commit | — | TripoSR @ `<commit>` |
-| Weight checksum | — | |
+| Model + commit | fake adapter (CPU pipeline test) | TripoSR @ `107cefd` (pinned in `gpu_worker/models/triposr.py`) |
+| Weight checksum | — | record sha256 of `model.ckpt` after first download |
+| Marching cubes | scikit-image shim (tested) | shim or torchmcubes (printed by CLI) |
+| Worker deps | `gpu_worker/requirements-test.txt` | `requirements-gpu.windows.lock.txt` + torch 2.5.1+cu124 |
 | Inside container? | no | |
 
 ## How to verify the GPU column

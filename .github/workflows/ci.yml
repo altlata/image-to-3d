@@ -14,12 +14,14 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: backend/requirements.lock.txt
-      - name: Install backend (pinned)
-        run: pip install -r backend/requirements.lock.txt
+          cache-dependency-path: |
+            backend/requirements.lock.txt
+            gpu_worker/requirements-test.txt
+      - name: Install backend + CPU worker test deps (pinned)
+        run: pip install -r backend/requirements.lock.txt -r gpu_worker/requirements-test.txt
       - name: Lint
-        run: ruff check backend gpu_worker tests
-      - name: Test (no GPU)
+        run: ruff check backend gpu_worker tests benchmarks
+      - name: Test (no GPU; worker uses the fake adapter)
         run: pytest -m "not gpu"
 
   frontend:
