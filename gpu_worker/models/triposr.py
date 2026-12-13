@@ -4,8 +4,9 @@ Requires the TripoSR source (`tsr` package, not on PyPI). It is found via, in or
   1. the TRIPOSR_PATH environment variable
   2. <repo>/third_party/TripoSR  (created by scripts/setup_gpu_worker.ps1 / .sh at a pinned commit)
 
-Inference mirrors TripoSR's official run.py @ TRIPOSR_COMMIT so outputs are comparable with
-upstream; preprocessing moves to gpu_worker/preprocessing in week 3.
+Inference mirrors TripoSR's official run.py @ TRIPOSR_COMMIT. Preprocessing is our own
+pipeline (gpu_worker/preprocessing, week 3); with its defaults (rembg, 0.85 foreground
+ratio, 50% gray canvas) it reproduces upstream's input convention.
 """
 from __future__ import annotations
 
@@ -14,8 +15,6 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
-
-import numpy as np
 
 from gpu_worker.config import GenerationConfig
 from gpu_worker.export.glb import (
@@ -26,7 +25,12 @@ from gpu_worker.export.glb import (
 )
 from gpu_worker.metrics.telemetry import Telemetry
 from gpu_worker.models import mcubes_shim
-from gpu_worker.models.adapter import GenerationError, GenerationResult
+from gpu_worker.models.adapter import (
+    GenerationError,
+    GenerationResult,
+    PreprocessorCache,
+    preprocess_or_raise,
+)
 
 TRIPOSR_REPO = "https://github.com/VAST-AI-Research/TripoSR"
 TRIPOSR_COMMIT = "107cefdc244c39106fa830359024f6a2f1c78871"
@@ -58,7 +62,7 @@ class TripoSRAdapter:
 
     def __init__(self) -> None:
         self._model = None
-        self._rembg_session = None
+        self._pre = PreprocessorCache()
         self._source: Path | None = None
         self._commit: str | None = None
         self._mcubes_backend = "unknown"
@@ -98,16 +102,14 @@ class TripoSRAdapter:
                 raise GenerationError("model_load_failed", f"{type(exc).__name__}: {exc}") from exc
             self._model = model
 
-            if config.remove_background:
-                try:
-                    import rembg
-                except ImportError as exc:
-                    raise GenerationError("dependency_missing", "rembg is not installed") from exc
-                self._rembg_session = rembg.new_session()
+            try:
+                self._pre.get(config.preprocess)  # loads the rembg model once, not per image
+            except ImportError as exc:
+                raise GenerationError("dependency_missing", str(exc)) from exc
 
     def close(self) -> None:
         self._model = None
-        self._rembg_session = None
+        self._pre.clear()
         if self._torch is not None and self._torch.cuda.is_available():
             self._torch.cuda.empty_cache()
 
@@ -123,21 +125,6 @@ class TripoSRAdapter:
         }
 
     # ------------------------------------------------------------------ generation
-    def _preprocess(self, image, config: GenerationConfig):
-        from PIL import Image
-
-        if not config.remove_background:
-            return image.convert("RGB")
-        from tsr.utils import remove_background, resize_foreground
-
-        rgba = remove_background(image, self._rembg_session)
-        if rgba.mode != "RGBA" or rgba.getextrema()[3][1] == 0:
-            raise GenerationError("invalid_input", "background removal left no foreground pixels")
-        rgba = resize_foreground(rgba, config.foreground_ratio)
-        arr = np.asarray(rgba).astype(np.float32) / 255.0
-        rgb = arr[:, :, :3] * arr[:, :, 3:4] + (1.0 - arr[:, :, 3:4]) * 0.5  # composite on 50% gray
-        return Image.fromarray((rgb * 255.0).astype(np.uint8))
-
     def generate(self, image, output_dir: Path, config: GenerationConfig,
                  telemetry: Telemetry) -> GenerationResult:
         if self._model is None:
@@ -148,9 +135,16 @@ class TripoSRAdapter:
         warnings: list[str] = []
 
         with telemetry.stage("preprocessing"):
-            processed = self._preprocess(image, config)
-            processed_path = output_dir / "input_processed.png"
-            processed.save(processed_path)
+            pre = preprocess_or_raise(self._pre.get(config.preprocess), image, output_dir)
+            processed = pre.image
+            if processed.mode == "RGBA":
+                # TripoSR was trained on objects over 50% gray; a plain RGB convert would put
+                # them on black (see docs/preprocessing_ablation.md, observation 1).
+                from PIL import Image
+
+                gray = Image.new("RGBA", processed.size, (127, 127, 127, 255))
+                processed = Image.alpha_composite(gray, processed).convert("RGB")
+            warnings.extend(pre.warnings)
 
         try:
             with telemetry.stage("inference"), torch.no_grad():
@@ -188,10 +182,11 @@ class TripoSRAdapter:
         allocated, reserved = telemetry.peak_memory_mb()
         return GenerationResult(
             mesh_path=path,
-            processed_input_path=processed_path,
+            processed_input_path=Path(pre.paths["image"]),
             mesh=report,
             timings_ms=dict(telemetry.timings_ms),
             peak_memory_allocated_mb=allocated,
             peak_memory_reserved_mb=reserved,
             warnings=warnings,
+            preprocess_info=pre.info,
         )

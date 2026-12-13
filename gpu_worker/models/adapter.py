@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from PIL import Image
 
     from gpu_worker.export.glb import MeshReport
+    from gpu_worker.preprocessing.pipeline import LoadedImage
 
 
 class GenerationError(Exception):
@@ -30,6 +31,7 @@ class GenerationError(Exception):
         "model_load_failed",   # weights/config could not be loaded
         "cuda_unavailable",    # device=cuda requested but no usable GPU
         "cuda_oom",            # out of GPU memory
+        "no_foreground",       # segmentation found no object in the photo
         "empty_mesh",          # model produced no geometry
         "export_failed",       # mesh could not be written or failed validation
         "inference_failed",    # anything else raised by the model
@@ -51,6 +53,7 @@ class GenerationResult:
     peak_memory_allocated_mb: float | None = None
     peak_memory_reserved_mb: float | None = None
     warnings: list[str] = field(default_factory=list)
+    preprocess_info: dict[str, Any] = field(default_factory=dict)
 
 
 class ModelAdapter(Protocol):
@@ -60,7 +63,8 @@ class ModelAdapter(Protocol):
         """Load weights once per process. Timed as the 'load' stage."""
 
     def generate(
-        self, image: Image.Image, output_dir: Path, config: GenerationConfig, telemetry: Telemetry
+        self, image: Image.Image | LoadedImage, output_dir: Path, config: GenerationConfig,
+        telemetry: Telemetry,
     ) -> GenerationResult:
         """Preprocess, infer, extract and export one mesh into output_dir."""
 
@@ -75,6 +79,42 @@ _REGISTRY = {
     "triposr": "gpu_worker.models.triposr:TripoSRAdapter",
     "fake": "gpu_worker.models.fake:FakeAdapter",
 }
+
+
+class PreprocessorCache:
+    """One Preprocessor (and its segmentation model) per distinct PreprocessConfig.
+
+    Lets a single loaded model serve several preprocessing variants (ablation) without
+    reloading weights, while still loading rembg only once.
+    """
+
+    def __init__(self) -> None:
+        self._by_config: dict[Any, Any] = {}
+
+    def get(self, config: Any) -> Any:
+        from gpu_worker.preprocessing.pipeline import Preprocessor
+
+        if config not in self._by_config:
+            pre = Preprocessor(config)
+            pre.warm_up()
+            self._by_config[config] = pre
+        return self._by_config[config]
+
+    def clear(self) -> None:
+        self._by_config.clear()
+
+
+def preprocess_or_raise(preprocessor: Any, image: Any, output_dir: Path) -> Any:
+    """Run the CV pipeline, translating its errors into GenerationError codes."""
+    from gpu_worker.preprocessing.pipeline import PreprocessError
+
+    try:
+        return preprocessor.run(image, output_dir)
+    except ImportError as exc:  # e.g. rembg needed for this image but not installed
+        raise GenerationError("dependency_missing", str(exc)) from exc
+    except PreprocessError as exc:
+        code = "no_foreground" if exc.code == "no_foreground" else "invalid_input"
+        raise GenerationError(code, f"{exc} [{exc.code}]") from exc
 
 
 def available_adapters() -> list[str]:
@@ -107,7 +147,7 @@ def run_model(
     from gpu_worker.preprocessing.io import open_image
 
     telemetry = telemetry or Telemetry(device=config.device)
-    image = open_image(input_image) if isinstance(input_image, (str, Path)) else input_image
+    image = open_image(input_image, config.limits) if isinstance(input_image, (str, Path)) else input_image
     if adapter is None:
         adapter = get_adapter(model)
         adapter.load(config, telemetry)

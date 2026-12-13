@@ -1,8 +1,10 @@
 """Generation settings shared by the CLI, the worker and the model adapters."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
+
+from gpu_worker.preprocessing.pipeline import InputLimits, PreprocessConfig
 
 QualityPreset = Literal["fast", "default", "high"]
 OutputFormat = Literal["glb", "obj"]
@@ -22,9 +24,9 @@ class GenerationConfig:
     quality: QualityPreset = "default"
     seed: int = 0
     output_format: OutputFormat = "glb"
-    # Week-2 preprocessing follows TripoSR's official run.py. Replaced by our pipeline in week 3.
-    remove_background: bool = True
-    foreground_ratio: float = 0.85
+    # Week 3: our own CV pipeline (gpu_worker/preprocessing/pipeline.py).
+    preprocess: PreprocessConfig = field(default_factory=PreprocessConfig)
+    limits: InputLimits = field(default_factory=InputLimits)
     # Rotate TripoSR's native frame into glTF's +Y-up convention (same transform as TripoSR's demo).
     gltf_orientation: bool = True
     mc_resolution: int = 256

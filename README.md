@@ -2,7 +2,7 @@
 
 > Upload a single-object photo → queued GPU job → textured 3D model → interactive browser viewer → validated GLB download.
 
-**Status:** 🚧 Week 2 — TripoSR adapter + `generate_3d` CLI (image → validated GLB, per-stage timings, peak VRAM). Real GPU run pending.
+**Status:** 🚧 Week 3 — CV preprocessing pipeline (validation, EXIF, segmentation, crop/centre) + ablation tooling, on top of the week-2 TripoSR CLI. Real GPU runs pending.
 
 📄 Project plan: [English (PDF)](docs/Image_to_3D_10_Week_Plan.en.pdf) · [中文](docs/project-plan.zh-CN.md)
 
@@ -65,6 +65,7 @@ Generate meshes on an NVIDIA GPU (Windows: `scripts\setup_gpu_worker.ps1`, Linux
 ```bash
 python -m gpu_worker.generate_3d --input photos/ --output outputs/run1 --results-csv benchmarks/results/week02.csv
 python -m gpu_worker.generate_3d --input photo.jpg --output out --model fake --device cpu   # no GPU needed
+python -m gpu_worker.preprocessing.pipeline --input photos/ --output prepped/                # preprocessing only
 ```
 
 Full Docker stack (`docker compose up`) arrives in week 9.
@@ -75,7 +76,7 @@ Full Docker stack (`docker compose up`) arrives in week 9.
 |---|---|---|
 | 1 | Environment, architecture, feasibility | 🟡 code done, GPU verification pending |
 | 2 | First successful GPU reconstruction | 🟡 code done, GPU run pending |
-| 3 | CV preprocessing pipeline | ⬜ |
+| 3 | CV preprocessing pipeline | 🟡 pipeline + input-side ablation done, mesh ablation pending |
 | 4 | REST API, persistence, async job queue | ⬜ |
 | 5 | GPU profiling and optimization | ⬜ |
 | 6 | Frontend upload and end-to-end workflow | ⬜ |

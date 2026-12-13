@@ -8,3 +8,7 @@
 | Stable Fast 3D | github.com/Stability-AI/stable-fast-3d | TBD (week 2) | Stability AI Community License | preferred textured path; gated weights |
 
 Verify weight/dependency terms before any public or commercial use.
+
+## Images used in docs
+
+`docs/weekly/assets/week03_preprocessing_variants.jpg` is built from the example images in the TripoSR repository (`examples/`, MIT License, © Tripo AI & Stability AI). They are used only to show preprocessing behaviour and are not part of the evaluation set.

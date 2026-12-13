@@ -61,7 +61,9 @@ Useful flags:
 |---|---|
 | `--quality fast\|default\|high` | marching-cubes grid 128 / 256 / 384 |
 | `--repeats 5` | timing statistics per image (first run cold, rest warm) |
-| `--no-remove-bg` | input already has a clean or transparent background |
+| `--segmentation auto\|alpha\|rembg\|border\|none` | foreground segmentation (default `auto`: alpha if present, else rembg) |
+| `--empty-mask error\|full_frame` | what to do when no object is found (default: fail with `no_foreground`) |
+| `--max-file-mb`, `--min-edge-px` | input limits (default 10 MB, 256 px) |
 | `--format obj` | OBJ instead of GLB |
 | `--model fake --device cpu` | pipeline check without GPU/weights |
 | `--model-id <dir>` | load weights from a local folder (offline) |
@@ -85,4 +87,5 @@ camera, and colored (vertex colors).
 | `[cuda_oom]` | Use `--quality fast`. Close other GPU apps (games, browsers with hardware acceleration). |
 | Mesh looks inside-out/dark | Shouldn't happen: the adapter fixes inward winding and warns. Report the image. |
 | Hugging Face download fails | `huggingface-cli login`, or download `config.yaml` + `model.ckpt` to a folder and pass `--model-id <folder>`. |
-| `[empty_mesh]` | Background removal took the object. Try a plainer background or `--no-remove-bg` on a pre-cut PNG. |
+| `[no_foreground]` | Segmentation found no object. Use a plainer background, or a pre-cut PNG (alpha is used automatically). |
+| `[empty_mesh]` | The model produced no geometry. Check `preprocessed.png` in the output folder: is the object there? |

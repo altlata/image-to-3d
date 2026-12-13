@@ -1,29 +1,24 @@
-"""Image loading with the minimum safety needed in week 2.
-
-Week 3 expands this into the full pipeline (size limits, segmentation, crop, canvas).
-"""
+"""Thin wrapper kept for callers that want GenerationError instead of PreprocessError."""
 from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from gpu_worker.preprocessing.pipeline import (
+    SUPPORTED_SUFFIXES,
+    InputLimits,
+    LoadedImage,
+    PreprocessError,
+    load_image,
+)
 
-from gpu_worker.models.adapter import GenerationError
-
-SUPPORTED_SUFFIXES = {".png", ".jpg", ".jpeg"}
+__all__ = ["SUPPORTED_SUFFIXES", "open_image"]
 
 
-def open_image(path: str | Path) -> Image.Image:
-    """Open, fully decode and EXIF-orient an image. Raises GenerationError('invalid_input')."""
-    path = Path(path)
-    if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-        raise GenerationError("invalid_input", f"unsupported file type {path.suffix!r} (PNG/JPEG only)")
+def open_image(path: str | Path, limits: InputLimits | None = None) -> LoadedImage:
+    """Validate, decode and EXIF-orient an image. Raises GenerationError('invalid_input')."""
+    from gpu_worker.models.adapter import GenerationError
+
     try:
-        with Image.open(path) as img:
-            img.load()  # force decode now so truncated files fail here, not mid-inference
-            img = ImageOps.exif_transpose(img)
-            return img.convert("RGBA") if "A" in img.getbands() else img.convert("RGB")
-    except FileNotFoundError as exc:
-        raise GenerationError("invalid_input", f"file not found: {path}") from exc
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
-        raise GenerationError("invalid_input", f"cannot decode image {path.name}: {exc}") from exc
+        return load_image(path, limits or InputLimits())
+    except PreprocessError as exc:
+        raise GenerationError("invalid_input", f"{exc} [{exc.code}]") from exc

@@ -8,7 +8,9 @@ Examples
 
 Output layout
     <output>/<image_id>/mesh.glb            validated mesh
-    <output>/<image_id>/input_processed.png what the model actually saw
+    <output>/<image_id>/preprocessed.png    what the model actually saw
+    <output>/<image_id>/mask.png            segmentation mask on the canvas
+    <output>/<image_id>/preprocess.json     bbox, foreground fraction, upscale, warnings
     <output>/<image_id>/meta.json           config, timings, VRAM, mesh report, model version
     <output>/manifest.csv                   one line per image (examples manifest)
     --results-csv                           one benchmark row per run (appended)
@@ -36,11 +38,13 @@ from gpu_worker.config import QUALITY_PRESETS, GenerationConfig
 from gpu_worker.metrics.telemetry import Telemetry, environment_info
 from gpu_worker.models.adapter import GenerationError, available_adapters, get_adapter
 from gpu_worker.preprocessing.io import SUPPORTED_SUFFIXES, open_image
+from gpu_worker.preprocessing.pipeline import InputLimits, PreprocessConfig
+from gpu_worker.preprocessing.segmentation import BACKENDS
 
 RUN_COLUMNS = [
     "run_id", "image_id", "timestamp_utc", "model", "model_commit", "gpu_name", "vram_gb",
     "cuda_version", "torch_version", "dtype", "preset", "mc_resolution", "run_type", "input_w",
-    "input_h", "preprocess", "load_ms", "preprocessing_ms", "inference_ms", "mesh_extraction_ms",
+    "input_h", "preprocess", "segmentation", "foreground_fraction", "object_fill", "load_ms", "preprocessing_ms", "inference_ms", "mesh_extraction_ms",
     "export_ms", "end_to_end_ms", "peak_memory_allocated_mb", "peak_memory_reserved_mb",
     "output_bytes", "output_vertices", "output_faces", "has_color", "success", "error_code",
 ]
@@ -60,12 +64,18 @@ def collect_inputs(paths: list[str]) -> list[Path]:
 
 
 def build_config(args: argparse.Namespace) -> GenerationConfig:
+    segmentation = "none" if args.no_remove_bg else args.segmentation
+    preprocess = PreprocessConfig(
+        segmentation=segmentation, canvas_size=args.canvas_size,
+        foreground_ratio=args.foreground_ratio, background=args.background,
+        max_upscale=args.max_upscale, empty_mask=args.empty_mask,
+    )
     overrides: dict[str, Any] = {
         "device": args.device,
         "seed": args.seed,
         "output_format": args.format,
-        "remove_background": not args.no_remove_bg,
-        "foreground_ratio": args.foreground_ratio,
+        "preprocess": preprocess,
+        "limits": InputLimits(max_file_mb=args.max_file_mb, min_edge_px=args.min_edge_px),
         "gltf_orientation": not args.no_gltf_orientation,
         "model_id": args.model_id,
     }
@@ -96,8 +106,17 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--mc-resolution", type=int, default=None, help="override the preset's grid size")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--format", default="glb", choices=["glb", "obj"])
-    p.add_argument("--no-remove-bg", action="store_true", help="input already has a clean background")
-    p.add_argument("--foreground-ratio", type=float, default=0.85)
+    pre = p.add_argument_group("preprocessing (week 3)")
+    pre.add_argument("--segmentation", default="auto", choices=BACKENDS,
+                     help="auto = alpha channel if present, else rembg; none = OFF (ablation)")
+    pre.add_argument("--no-remove-bg", action="store_true", help="alias for --segmentation none")
+    pre.add_argument("--foreground-ratio", type=float, default=0.85)
+    pre.add_argument("--canvas-size", type=int, default=512)
+    pre.add_argument("--background", default="gray", choices=["gray", "white", "transparent"])
+    pre.add_argument("--max-upscale", type=float, default=2.0)
+    pre.add_argument("--empty-mask", default="error", choices=["error", "full_frame"])
+    pre.add_argument("--max-file-mb", type=float, default=10.0)
+    pre.add_argument("--min-edge-px", type=int, default=256)
     p.add_argument("--no-gltf-orientation", action="store_true", help="keep the model's native frame")
     p.add_argument("--model-id", default="stabilityai/TripoSR",
                    help="Hugging Face repo id or local dir with config.yaml + model.ckpt")
@@ -160,11 +179,11 @@ def main(argv: list[str] | None = None) -> int:
                 "dtype": version.get("dtype"), "preset": config.quality,
                 "mc_resolution": config.mc_resolution,
                 "run_type": "", "load_ms": "",
-                "preprocess": "rembg+resize_foreground" if config.remove_background else "none",
+                "preprocess": "pipeline-v1",
             }
             entry = {"image_id": image_id, "input_path": str(path), "success": False}
             try:
-                image = open_image(path)
+                image = open_image(path, config.limits)
                 row["input_w"], row["input_h"] = image.size
                 # "cold" = first call that actually reaches the model; a file rejected before
                 # inference must not consume it, or the real cold run gets labelled warm.
@@ -192,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
                     output_faces=result.mesh.faces,
                     has_color=result.mesh.has_vertex_colors or result.mesh.has_texture,
                     success=True, error_code="",
+                    segmentation=result.preprocess_info.get("segmentation_used"),
+                    foreground_fraction=result.preprocess_info.get("foreground_fraction"),
+                    object_fill=result.preprocess_info.get("object_fill"),
                 )
                 entry.update(mesh_path=str(result.mesh_path), success=True,
                              vertices=result.mesh.vertices, faces=result.mesh.faces,
@@ -202,7 +224,8 @@ def main(argv: list[str] | None = None) -> int:
                         "load_ms": row["load_ms"] or None,
                         "peak_memory_allocated_mb": result.peak_memory_allocated_mb,
                         "peak_memory_reserved_mb": result.peak_memory_reserved_mb,
-                        "mesh": result.mesh.to_dict(), "warnings": result.warnings}
+                        "mesh": result.mesh.to_dict(), "preprocess": result.preprocess_info,
+                        "warnings": result.warnings}
                 (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
                 vram = (f"  peak={result.peak_memory_allocated_mb:.0f}/{result.peak_memory_reserved_mb:.0f} MiB"
                         if result.peak_memory_allocated_mb is not None else "")

@@ -16,7 +16,12 @@ import trimesh
 from gpu_worker.config import GenerationConfig
 from gpu_worker.export.glb import MeshValidationError, export_mesh, validate_mesh_file
 from gpu_worker.metrics.telemetry import Telemetry
-from gpu_worker.models.adapter import GenerationError, GenerationResult
+from gpu_worker.models.adapter import (
+    GenerationError,
+    GenerationResult,
+    PreprocessorCache,
+    preprocess_or_raise,
+)
 
 
 class FakeAdapter:
@@ -24,13 +29,16 @@ class FakeAdapter:
 
     def __init__(self) -> None:
         self._loaded = False
+        self._pre = PreprocessorCache()
 
     def load(self, config: GenerationConfig, telemetry: Telemetry) -> None:
         with telemetry.stage("load"):
+            self._pre.get(config.preprocess)  # warm the default segmenter once
             self._loaded = True
 
     def close(self) -> None:
         self._loaded = False
+        self._pre.clear()
 
     def version_info(self) -> dict[str, Any]:
         return {"model": self.name, "model_commit": "fake", "marching_cubes": "n/a", "dtype": "n/a"}
@@ -42,22 +50,22 @@ class FakeAdapter:
         output_dir.mkdir(parents=True, exist_ok=True)
 
         with telemetry.stage("preprocessing"):
-            rgb = image.convert("RGB")
-            processed_path = output_dir / "input_processed.png"
-            rgb.save(processed_path)
-            pixels = np.asarray(rgb.resize((32, 32)), dtype=np.float32) / 255.0
+            pre = preprocess_or_raise(self._pre.get(config.preprocess), image, output_dir)
+            rgb = np.asarray(pre.image.convert("RGB"))
+            obj = rgb[np.asarray(pre.mask) > 128]
 
         with telemetry.stage("inference"):
-            digest = hashlib.sha256(pixels.tobytes()).digest()
-            if pixels.max() == 0.0:  # an all-black image stands in for "model found nothing"
-                raise GenerationError("empty_mesh", "fake model: no foreground")
+            # A pitch-black object stands in for "model produced nothing" in tests.
+            if obj.size == 0 or np.percentile(obj, 95) < 10:  # ignore anti-aliased rim pixels
+                raise GenerationError("empty_mesh", "fake model: no geometry for a black object")
+            digest = hashlib.sha256(obj.tobytes()).digest()
             subdivisions = {"fast": 2, "default": 3, "high": 4}[config.quality]
             mesh = trimesh.creation.icosphere(subdivisions=subdivisions, radius=0.5)
             stretch = 0.6 + np.frombuffer(digest[:3], dtype=np.uint8) / 255.0  # per-image aspect
             mesh.apply_scale(stretch)
 
         with telemetry.stage("mesh_extraction"):
-            mean_color = (pixels.reshape(-1, 3).mean(axis=0) * 255).astype(np.uint8)
+            mean_color = obj.reshape(-1, 3).mean(axis=0)
             shade = (mesh.vertices[:, 1:2] - mesh.vertices[:, 1].min()) / max(mesh.extents[1], 1e-6)
             colors = np.clip(mean_color * (0.6 + 0.4 * shade), 0, 255).astype(np.uint8)
             mesh.visual.vertex_colors = np.hstack([colors, np.full((len(colors), 1), 255, np.uint8)])
@@ -69,5 +77,6 @@ class FakeAdapter:
             except (MeshValidationError, ValueError, OSError) as exc:
                 raise GenerationError("export_failed", str(exc)) from exc
 
-        return GenerationResult(mesh_path=path, processed_input_path=processed_path, mesh=report,
-                                timings_ms=dict(telemetry.timings_ms))
+        return GenerationResult(mesh_path=path, processed_input_path=Path(pre.paths["image"]),
+                                mesh=report, timings_ms=dict(telemetry.timings_ms),
+                                warnings=list(pre.warnings), preprocess_info=pre.info)
